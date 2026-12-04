@@ -1,0 +1,11 @@
+Coloque aqui as fotos dos discos, com o código do filme na frente do nome.
+
+Fotos reais (página do filme):  001-frente.jpg, 001-verso.jpg, 001-interior.jpg
+  Na planilha, coluna "fotos":  001-frente.jpg|001-verso.jpg|001-interior.jpg
+
+Capa da vitrine (opcional):     001-capa.jpg
+  Na planilha, coluna "capa":   001-capa.jpg
+  Aparece só nos cards, com a etiqueta "Imagem ilustrativa".
+
+Para cada foto, coloque também uma cópia menor (até 600 px) em fotos/mini/ com o mesmo nome.
+Os cards e as miniaturas usam a cópia menor, e o site carrega mais rápido.
