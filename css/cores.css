@@ -1,0 +1,43 @@
+/* ================================================================
+   CORES, FONTES E MEDIDAS DO SITE
+   Mude uma cor aqui e ela muda no site inteiro.
+   Identidade: azul #0C0C72 (marca), lilás #B4B4D8 (detalhes),
+   âmbar #F2B84B (só botões de ação, sempre com texto azul), fundo creme #FAF7F1
+   ================================================================ */
+
+@font-face { font-family: "Bitcrusher Marca"; src: url("../fonts/bitcrusher-marca.woff2") format("woff2"); font-weight: 700; font-display: block; }
+
+:root {
+  color-scheme: only light;
+  --bg: #FAF7F1;           /* fundo da página (creme) */
+  --surface: #FFFFFF;
+  --field: #FFFFFF;
+  --text: #16162A;         /* cor do texto */
+  --ink: #111111;          /* texto dentro dos campos */
+  --muted: #5E5E78;        /* texto secundário */
+  --border: #E6DFD2;       /* bordas neutras de painéis e cards */
+  --brand: #0C0C72;        /* azul da marca: botões, faixa do topo, nome da loja */
+  --brand-dark: #07074D;
+  --brand-soft: #ECECF7;
+  --accent: #B4B4D8;       /* lilás: detalhes, bordas, etiquetas */
+  --accent-dark: #9A9AC6;
+  --action: #F2B84B;       /* âmbar: só botões de ação principal */
+  --action-dark: #E6A632;  /* âmbar ao passar o mouse */
+  --action-ink: #0C0C72;   /* texto sobre o âmbar (nunca branco) */
+  --action-soft: #FBEFD6;  /* âmbar claro: faixa de desconto */
+  --action-line: #EED6A4;  /* borda do âmbar claro */
+  --positive: #0C0C72;     /* destaque de disponibilidade e desconto (azul da marca) */
+  --positive-soft: #FBEFD6;
+  --warn: #8A5D00;
+  --warn-soft: #FFF6DC;
+  --danger: #B42318;       /* vermelho das mensagens de erro */
+  --header: #FFFFFF;
+  --img-bg: #EFE8DA;       /* fundo das fotos (bege claro) */
+  --zebra: #F8F5EF;
+
+  --f-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --f-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius: 8px;
+  --max: 1240px;           /* largura máxima do conteúdo */
+  --gutter: clamp(16px, 3vw, 24px);
+}
