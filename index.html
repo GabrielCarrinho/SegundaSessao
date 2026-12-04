@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Segunda Sessão</title>
+<meta name="description" content="DVDs e Blu-rays usados de uma coleção particular, em ótimo estado. Pagamento por Pix e envio pelos Correios a partir de São José dos Campos.">
+<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#0C0C72">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Segunda Sessão">
+<meta property="og:description" content="DVDs e Blu-rays usados de uma coleção particular, em ótimo estado.">
+<meta property="og:image" content="img/icone-512.png">
+<link rel="preload" href="fonts/bitcrusher-marca.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/cores.css">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></symbol>
+  <symbol id="i-pix" viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9 9-9Z"/><path d="m8 12 4-4 4 4-4 4-4-4Z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8L3 12Z"/><circle cx="7.5" cy="8.5" r="1.3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></symbol>
+  <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+</svg>
+
+<div class="strip"><div class="wrap strip-in"><span id="strip-msg"></span><span class="hide-sm">Pagamento por Pix · Envio pelos Correios</span></div></div>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="logo" href="#inicio" id="logo" aria-label="Segunda Sessão, página inicial"></a>
+    <form class="search" role="search" id="search-form">
+      <label class="sr" for="q">Buscar filmes</label>
+      <input id="q" type="search" placeholder="Buscar por título, diretor ou gênero" autocomplete="off">
+      <button type="submit" aria-label="Buscar"><svg class="i"><use href="#i-search"/></svg></button>
+    </form>
+    <a class="cart-link" href="#sacola"><span class="cart-ico"><svg class="i"><use href="#i-bag"/></svg><span class="badge" id="cart-n">0</span></span><span class="lbl">Sacola</span><span class="sr"> (itens na sacola)</span></a>
+  </div>
+  <nav class="wrap nav" aria-label="Seções do site">
+    <a href="#inicio" data-nav="inicio">Início</a>
+    <a href="#filmes" data-preset="todos">Todos os filmes</a>
+    <a href="#filmes" data-preset="bluray">Blu-ray</a>
+    <a href="#filmes" data-preset="ate25">Até R$ 25</a>
+    <a href="#filmes" data-preset="ofertas">Ofertas</a>
+    <a href="#como-comprar" data-nav="como-comprar">Como comprar</a>
+    <a href="#sobre" data-nav="sobre">A coleção</a>
+  </nav>
+</header>
+
+<main id="view" class="wrap" tabindex="-1"></main>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="logo" href="#inicio" id="logo-foot" aria-label="Segunda Sessão, página inicial"></a>
+      <p>DVDs e Blu-rays originais de uma coleção particular, com fotos do próprio exemplar.</p>
+    </div>
+    <div><h2>Loja</h2><ul><li><a href="#filmes" data-preset="todos">Todos os filmes</a></li><li><a href="#filmes" data-preset="bluray">Blu-ray</a></li><li><a href="#filmes" data-preset="ofertas">Ofertas</a></li><li><a href="#sacola">Sacola</a></li></ul></div>
+    <div><h2>Ajuda</h2><ul><li><a href="#como-comprar">Como comprar</a></li><li><a href="#como-comprar">Frete e prazos</a></li><li><a href="#pedido">Meu último pedido</a></li><li><a href="#sobre">A coleção</a></li><li><a href="#privacidade">Política de privacidade</a></li></ul></div>
+    <div><h2>Atendimento</h2><ul><li>WhatsApp <span id="wa-foot"></span></li><li>Pagamento por Pix</li><li>Envio de São José dos Campos, SP</li></ul></div>
+  </div>
+  <div class="wrap foot-bottom"><span>Segunda Sessão · venda entre particulares de itens usados · <a href="#privacidade">Privacidade</a></span><span>Pedidos confirmados pelo WhatsApp</span></div>
+</footer>
+
+<div id="toast-slot" aria-live="polite"></div>
+<!-- Funcionamento: biblioteca do QR code, configuração, catálogo e a loja -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="js/config.js"></script>
+<script src="js/catalogo-demo.js"></script>
+<script src="js/loja.js"></script>
+</body>
+</html>
