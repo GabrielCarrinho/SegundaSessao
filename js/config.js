@@ -15,7 +15,7 @@ const CONFIG = {
   postagem: "em até 2 dias úteis após o pagamento",
 
   pix: {
-    chave: "12991636741",                    // chave Pix de quem recebe: CPF, e-mail, celular (+5512...) ou aleatória
+    chave: "+5512991636741",                    // chave Pix. Celular SEMPRE com +55 e DDD (+5512991636741); CPF só números; e-mail; ou chave aleatória
     nome: "Maria do Carmo Faria de Souza",                     // nome do titular da conta, como aparece no banco
     cidade: "SAO JOSE CAMPOS",    // até 15 letras, sem acento
   },
@@ -42,20 +42,11 @@ const CONFIG = {
     },
   },
 
-  /* Frete: valores de REFERÊNCIA para 1 disco. Ajuste depois de cotar no Melhor Envio. */
+  /* Frete: calculado na hora pelo Melhor Envio, com o preço real dos Correios (PAC e SEDEX).
+     O token e o CEP de origem ficam na Vercel (Settings > Environment Variables), não aqui.
+     Se o cálculo falhar, o site oferece "frete a combinar pelo WhatsApp", sem valor inventado. */
   frete: {
-    retirada: true,               // permite retirar em São José dos Campos sem frete
-    porDiscoExtra: 2,             // acréscimo por disco a partir do segundo
+    api: "/api/frete",
     gratisAcima: null,            // ex.: 150 = frete grátis a partir de R$ 150 (null = desligado)
-    tabela: {
-      SP:         { PAC: 22, SEDEX: 30 },
-      SULSUDESTE: { PAC: 28, SEDEX: 45 },
-      DEMAIS:     { PAC: 38, SEDEX: 70 },
-    },
-    prazos: {                     // dias úteis após a postagem (estimativa)
-      SP:         { PAC: "3 a 5", SEDEX: "1 a 2" },
-      SULSUDESTE: { PAC: "5 a 8", SEDEX: "2 a 4" },
-      DEMAIS:     { PAC: "7 a 12", SEDEX: "3 a 6" },
-    },
   },
 };

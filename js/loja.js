@@ -11,7 +11,6 @@ const GRADES = [
   ["Muito bom", "Marcas leves de uso que não afetam a reprodução."],
   ["Bom", "Sinais visíveis de uso. Reproduz normalmente."],
 ];
-const REGIOES = { SP: "Estado de São Paulo", SULSUDESTE: "RJ, ES, MG, PR, SC e RS", DEMAIS: "Demais estados" };
 
 /* ================================================================ */
 const $ = (s, el = document) => el.querySelector(s);
@@ -129,22 +128,31 @@ function quote(films, envio) {
   if (envio && CONFIG.frete.gratisAcima && base >= CONFIG.frete.gratisAcima) frete = 0;
   return { subtotal, desconto, descLabel, cupom: c, cupomUsado, tier, frete, total: round(base + frete) };
 }
-function regionOf(cep) {
-  const d = digits(cep); if (d.length !== 8) return null;
-  const n = +d.slice(0, 5);
-  if (n >= 1000 && n <= 19999) return "SP";
-  return "2389".includes(d[0]) ? "SULSUDESTE" : "DEMAIS";
-}
+/* Frete: consulta /api/frete (Melhor Envio, preço real dos Correios). Guarda o resultado por CEP e quantidade. */
+const shipCache = {};
+const COMBINAR = { tipo: "COMBINAR", nome: "Frete a combinar pelo WhatsApp", valor: 0, prazo: "Calculamos o frete e você paga à parte, antes da postagem" };
+function shipState(cep, n) { const d = digits(cep); return d.length === 8 ? shipCache[`${d}|${n}`] : null; }
 function shipOptions(cep, n) {
-  const opts = [];
-  if (CONFIG.frete.retirada) opts.push({ tipo: "RETIRADA", nome: "Retirar em São José dos Campos", valor: 0, prazo: "Local e horário combinados pelo WhatsApp" });
-  const reg = regionOf(cep);
-  if (reg) for (const tipo of ["PAC", "SEDEX"]) {
-    const b = CONFIG.frete.tabela[reg]?.[tipo]; if (b == null) continue;
-    const pz = CONFIG.frete.prazos?.[reg]?.[tipo];
-    opts.push({ tipo, nome: `Correios ${tipo}`, valor: round(b + CONFIG.frete.porDiscoExtra * Math.max(0, n - 1)), prazo: pz ? `${pz} dias úteis após a postagem` : "" });
+  const s = shipState(cep, n);
+  if (!s || s.status === "loading") return [];
+  return s.status === "ok" ? s.opts : [COMBINAR];
+}
+async function fetchShip(cep, n) {
+  const d = digits(cep); if (d.length !== 8) return;
+  const key = `${d}|${n}`;
+  if (shipCache[key] && shipCache[key].status !== "erro") return;
+  shipCache[key] = { status: "loading" };
+  try {
+    const r = await fetch(`${CONFIG.frete.api}?cep=${d}&n=${n}`);
+    const j = await r.json();
+    if (!r.ok || !j.opcoes?.length) throw new Error(j.erro || r.status);
+    shipCache[key] = { status: "ok", opts: j.opcoes.map(o => ({ tipo: o.tipo, nome: o.nome, valor: o.valor, prazo: o.dias ? `${o.dias} ${o.dias == 1 ? "dia útil" : "dias úteis"} após a postagem` : "" })) };
+  } catch (e) {
+    console.warn("Frete indisponível:", e.message);
+    shipCache[key] = { status: "erro", motivo: String(e.message) };
   }
-  return opts;
+  if (current === "checkout" && $("#ship-opts")) { if (!shipOptions(co.cep, cartFilms().length).some(o => o.tipo === co.envio)) co.envio = ""; renderShip(); renderCoSum(); }
+  if (current.startsWith("filme-") && $("#calc-out")) calcShip();
 }
 
 /* ---------------- Pix (BR Code estático, padrão do Banco Central) ---------------- */
@@ -155,15 +163,39 @@ function crc16(s) {
   return c.toString(16).toUpperCase().padStart(4, "0");
 }
 const pixText = (s, n) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9 ]/g, "").toUpperCase().trim().slice(0, n);
+/* Nome do recebedor tem limite de 25 letras no Pix: abrevia os nomes do meio (MARIA DO CARMO F DE SOUZA) */
+function pixNome(n) {
+  let p = pixText(n, 99).split(/\s+/).filter(Boolean);
+  for (let i = p.length - 2; i > 0 && p.join(" ").length > 25; i--) if (!["DA", "DE", "DO", "DAS", "DOS", "E"].includes(p[i])) p[i] = p[i][0];
+  return p.join(" ").slice(0, 25);
+}
 const PIX_DEMO_KEY = "00000000-0000-0000-0000-000000000000";
+/* Ajusta a chave ao formato que os bancos exigem: celular com +55, CPF/CNPJ só números, e-mail e chave aleatória em minúsculas */
+function cpfValido(d) {
+  if (!/^\d{11}$/.test(d) || /^(\d)\1+$/.test(d)) return false;
+  for (const n of [9, 10]) { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); if ((s * 10) % 11 % 10 !== +d[n]) return false; }
+  return true;
+}
+function pixKey(raw) {
+  const s = String(raw || "").trim();
+  if (s.includes("@")) return s.toLowerCase();
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) return s.toLowerCase();
+  const d = digits(s);
+  if (s.startsWith("+")) return "+" + d;
+  if (d.length === 14) return d;                                   // CNPJ
+  if (d.length === 11 && cpfValido(d)) return d;                   // CPF (para celular, escreva com +55 na config)
+  if (d.length === 13 && d.startsWith("55")) return "+" + d;       // 55 + DDD + número
+  if (d.length === 10 || d.length === 11) return "+55" + d;        // celular escrito sem +55
+  return s;
+}
 const pixReady = () => !!(CONFIG.pix.chave && CONFIG.pix.nome);
 function pixPayload(valor, txid, info) {
-  const chave = pixReady() ? CONFIG.pix.chave.trim() : PIX_DEMO_KEY;
+  const chave = pixReady() ? pixKey(CONFIG.pix.chave) : PIX_DEMO_KEY;
   const nome = pixReady() ? CONFIG.pix.nome : "SEGUNDA SESSAO DEMO";
   let mai = tlv("00", "br.gov.bcb.pix") + tlv("01", chave);
   if (info) { const m2 = mai + tlv("02", pixText(info, 40)); if (m2.length <= 99) mai = m2; }
   const p = tlv("00", "01") + tlv("26", mai) + tlv("52", "0000") + tlv("53", "986") + tlv("54", valor.toFixed(2)) +
-    tlv("58", "BR") + tlv("59", pixText(nome, 25)) + tlv("60", pixText(CONFIG.pix.cidade || "BRASIL", 15)) +
+    tlv("58", "BR") + tlv("59", pixNome(nome)) + tlv("60", pixText(CONFIG.pix.cidade || "BRASIL", 15)) +
     tlv("62", tlv("05", pixText(txid, 25).replace(/ /g, "") || "***")) + "6304";
   return p + crc16(p);
 }
@@ -549,8 +581,12 @@ function viewProduct(id) {
 function calcShip() {
   const cep = $("#calc-cep").value, out = $("#calc-out");
   if (digits(cep).length !== 8) { out.innerHTML = `<span class="err">Digite um CEP com 8 números.</span>`; return; }
-  out.innerHTML = shipOptions(cep, 1).map(o => `<div><span>${o.nome}${o.tipo !== "RETIRADA" && o.prazo ? ` · ${o.prazo.replace(" após a postagem", "")}` : ""}</span><b>${o.valor ? money(o.valor) : "Grátis"}</b></div>`).join("")
-    + `<span class="muted" style="font-size:12.5px">Valor para 1 disco. Cada disco a mais no mesmo pacote: + ${money(CONFIG.frete.porDiscoExtra)}.</span>`;
+  const s = shipState(cep, 1);
+  if (!s) { out.innerHTML = `<span class="muted">Calculando o frete…</span>`; fetchShip(cep, 1); return; }
+  if (s.status === "loading") { out.innerHTML = `<span class="muted">Calculando o frete…</span>`; return; }
+  if (s.status === "erro") { out.innerHTML = `<span class="muted" style="font-size:13px">Não conseguimos calcular agora. Você pode finalizar o pedido e combinamos o frete pelo WhatsApp.</span>`; return; }
+  out.innerHTML = s.opts.map(o => `<div><span>${o.nome}${o.prazo ? ` · ${o.prazo.replace(" após a postagem", "")}` : ""}</span><b>${money(o.valor)}</b></div>`).join("")
+    + `<span class="muted" style="font-size:12.5px">Preço dos Correios para 1 disco. Com mais filmes no pedido, o valor é recalculado no checkout.</span>`;
 }
 
 /* ---------------- página: Sacola ---------------- */
@@ -641,10 +677,13 @@ function currentShip() {
   return { opts, sel: opts.find(o => o.tipo === co.envio) || null };
 }
 function renderShip() {
-  const { opts, sel } = currentShip(), reg = regionOf(co.cep);
-  $("#cep-hint").textContent = reg ? `Envio para: ${REGIOES[reg]}` : "Informe o CEP para ver PAC e SEDEX.";
-  $("#ship-opts").innerHTML = opts.map(o => `<label class="ship-opt"><input type="radio" name="envio" value="${o.tipo}" ${sel?.tipo === o.tipo ? "checked" : ""}><span><b>${o.nome}</b><span class="m">${esc(o.prazo)}</span></span><span class="v">${o.valor ? money(o.valor) : "Grátis"}</span></label>`).join("");
-  $("#addr").hidden = co.envio === "RETIRADA";
+  const n = cartFilms().length, s = shipState(co.cep, n), { opts, sel } = currentShip();
+  $("#cep-hint").textContent = digits(co.cep).length !== 8 ? "Informe o CEP para calcular o frete dos Correios."
+    : !s || s.status === "loading" ? "Calculando o frete nos Correios…"
+    : s.status === "ok" ? `Preço dos Correios para ${plural(n, "disco", "discos")}, saindo de São José dos Campos.`
+    : "Não conseguimos calcular o frete agora.";
+  $("#ship-opts").innerHTML = opts.map(o => `<label class="ship-opt"><input type="radio" name="envio" value="${o.tipo}" ${sel?.tipo === o.tipo ? "checked" : ""}><span><b>${o.nome}</b><span class="m">${esc(o.prazo)}</span></span><span class="v">${o.tipo === "COMBINAR" ? "à parte" : money(o.valor)}</span></label>`).join("");
+  if (digits(co.cep).length === 8 && !s) fetchShip(co.cep, n);
 }
 function renderCoSum() {
   const films = cartFilms(), { sel } = currentShip(), q = quote(films, sel);
@@ -653,7 +692,7 @@ function renderCoSum() {
     <div class="sum">
       <div><span>Produtos (${films.length})</span><span>${money(q.subtotal)}</span></div>
       ${q.desconto ? `<div class="neg"><span>${esc(q.descLabel)}</span><span>− ${money(q.desconto)}</span></div>` : ""}
-      <div class="${sel ? "" : "muted"}"><span>Frete${sel ? ` (${sel.tipo === "RETIRADA" ? "retirada" : sel.tipo})` : ""}</span><span>${sel ? (q.frete ? money(q.frete) : "Grátis") : "escolha a entrega"}</span></div>
+      <div class="${sel ? "" : "muted"}"><span>Frete${sel && sel.tipo !== "COMBINAR" ? ` (${sel.tipo})` : ""}</span><span>${sel ? (sel.tipo === "COMBINAR" ? "a combinar" : q.frete ? money(q.frete) : "Grátis") : "escolha a entrega"}</span></div>
       <div class="tot"><span>Total</span><span>${money(q.total)}</span></div>
     </div>
     <button type="submit" class="btn btn--action btn--wide">${icon("pix")} Gerar Pix de ${money(q.total)}</button>
@@ -674,8 +713,8 @@ function validateCheckout() {
   const errs = {};
   if (co.nome.trim().split(/\s+/).length < 2) errs.nome = "Informe nome e sobrenome.";
   if (digits(co.whats).length < 10) errs.whats = "Informe o WhatsApp com DDD.";
-  if (!co.envio) errs.envio = digits(co.cep).length === 8 ? "Escolha uma forma de entrega." : "Informe o CEP ou escolha a retirada.";
-  if (co.envio && co.envio !== "RETIRADA") {
+  if (!co.envio) errs.envio = digits(co.cep).length === 8 ? (shipOptions(co.cep, cartFilms().length).length ? "Escolha uma opção de envio dos Correios." : "Aguarde o cálculo do frete.") : "Informe o CEP para calcular o frete.";
+  {
     if (digits(co.cep).length !== 8) errs.cep = "CEP com 8 números.";
     if (!co.rua.trim()) errs.rua = "Informe o endereço.";
     if (!co.num.trim()) errs.num = "Informe o número ou “s/n”.";
@@ -712,15 +751,14 @@ function createOrder() {
 /* ---------------- página: Pedido e Pix ---------------- */
 function orderMessage(o) {
   const c = o.cliente;
-  const end = o.envio?.tipo === "RETIRADA" ? "Retirada em São José dos Campos (combinar local e horário)"
-    : `${c.rua}, ${c.num}${c.comp ? ", " + c.comp : ""} – ${c.bairro} – ${c.cidade}/${c.uf} – CEP ${c.cep}`;
+  const end = `${c.rua}, ${c.num}${c.comp ? ", " + c.comp : ""} – ${c.bairro} – ${c.cidade}/${c.uf} – CEP ${c.cep}`;
   return [
     `Olá! Fiz o pedido ${o.id} no site ${CONFIG.nome} e paguei por Pix.`, "",
     ...o.itens.map(i => `• Nº ${i.id} – ${i.titulo} (${i.formato}) – ${money(i.preco)}`), "",
     `Produtos: ${money(o.subtotal)}`,
     o.desconto ? `Desconto (${o.descLabel}): − ${money(o.desconto)}` : null,
-    `Frete (${o.envio?.nome || "—"}): ${o.frete ? money(o.frete) : "grátis"}`,
-    `Total pago: ${money(o.total)}`, "",
+    o.envio?.tipo === "COMBINAR" ? "Frete: a combinar (pago à parte, me passem o valor)" : `Frete (${o.envio?.nome || "—"}): ${o.frete ? money(o.frete) : "grátis"}`,
+    `Total pago${o.envio?.tipo === "COMBINAR" ? " (sem o frete)" : ""}: ${money(o.total)}`, "",
     `Entrega: ${end}`, `Nome: ${c.nome}`, `WhatsApp: ${c.whats}`, "",
     "Segue o comprovante do Pix.",
   ].filter(x => x !== null).join("\n");
@@ -753,7 +791,7 @@ function viewOrder() {
           <ol class="next">
             <li><span><b>Pague no app do seu banco</b>Escaneie o QR code ou cole o código na opção Pix copia e cola. Confira o valor de ${money(o.total)} e o nome de quem recebe antes de confirmar.</span></li>
             <li><span><b>Envie o comprovante pelo WhatsApp</b>O botão abaixo já leva o número do pedido, os filmes e o endereço.</span></li>
-            <li><span><b>${o.envio?.tipo === "RETIRADA" ? "Retirada" : "Postagem e rastreio"}</b>${o.envio?.tipo === "RETIRADA" ? "Combinamos local e horário pelo WhatsApp." : `Postamos ${esc(CONFIG.postagem)} e enviamos o código de rastreio.`}</span></li>
+            <li><span><b>Postagem e rastreio</b>${o.envio?.tipo === "COMBINAR" ? "Pelo WhatsApp passamos o valor do frete dos Correios. Depois do pagamento do frete, postamos e enviamos o código de rastreio." : `Postamos ${esc(CONFIG.postagem)} e enviamos o código de rastreio.`}</span></li>
           </ol>
           <div class="btn-row">
             <a class="btn btn--action" href="${wa(msg)}" target="_blank" rel="noopener">${icon("chat")} Enviar comprovante pelo WhatsApp</a>
@@ -767,7 +805,7 @@ function viewOrder() {
         <div class="sum">
           <div><span>Produtos</span><span>${money(o.subtotal)}</span></div>
           ${o.desconto ? `<div class="neg"><span>${esc(o.descLabel)}</span><span>− ${money(o.desconto)}</span></div>` : ""}
-          <div><span>Frete (${esc(o.envio?.tipo === "RETIRADA" ? "retirada" : o.envio?.tipo || "")})</span><span>${o.frete ? money(o.frete) : "Grátis"}</span></div>
+          <div><span>Frete${o.envio?.tipo && o.envio.tipo !== "COMBINAR" ? ` (${esc(o.envio.tipo)})` : ""}</span><span>${o.envio?.tipo === "COMBINAR" ? "a combinar" : o.frete ? money(o.frete) : "Grátis"}</span></div>
           <div class="tot"><span>Total</span><span>${money(o.total)}</span></div>
         </div>
         <p class="note">Pedido feito em ${new Date(o.criado).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>
@@ -780,7 +818,7 @@ function viewOrder() {
 /* ---------------- páginas: Como comprar e A coleção ---------------- */
 function viewHow() {
   setTitle("Como comprar");
-  const t = tiers(), fr = CONFIG.frete;
+  const t = tiers();
   $("#view").innerHTML = `
     <p class="crumbs"><a href="#inicio">Início</a> › Como comprar</p>
     <h1 class="page-title" style="margin-bottom:16px">Como comprar</h1>
@@ -789,17 +827,14 @@ function viewHow() {
         <section class="panel"><h2>Passo a passo</h2>
           <ol class="next">
             <li><span><b>Escolha os filmes</b>Adicione à sacola. Cada anúncio é um exemplar único, com foto do próprio disco.</span></li>
-            <li><span><b>Informe seus dados e o CEP</b>O frete aparece na hora: PAC, SEDEX ou retirada em São José dos Campos.</span></li>
+            <li><span><b>Informe seus dados e o CEP</b>O frete aparece na hora, com o preço real dos Correios. Não há retirada pessoal: todos os pedidos vão pelos Correios.</span></li>
             <li><span><b>Pague por Pix</b>O site gera o QR code e o código “copia e cola” com o valor exato do pedido.</span></li>
             <li><span><b>Envie o comprovante pelo WhatsApp</b>Conferimos o pagamento e postamos ${esc(CONFIG.postagem)}, com código de rastreio.</span></li>
           </ol>
         </section>
         <section class="panel"><h2>Frete e prazos</h2>
-          <p class="ref-note">Valores para 1 disco. Cada disco a mais no mesmo pacote acrescenta ${money(fr.porDiscoExtra)}.${fr.gratisAcima ? ` Frete grátis em compras a partir de ${money(fr.gratisAcima)}.` : ""}</p>
-          <div class="ref-wrap"><table class="ref"><thead><tr><th>Destino</th><th>PAC</th><th>SEDEX</th></tr></thead><tbody>
-            ${Object.entries(fr.tabela).map(([k, v]) => `<tr><td>${REGIOES[k] || k}</td><td>${money(v.PAC)}<br><small>${fr.prazos?.[k]?.PAC || ""} dias úteis</small></td><td>${money(v.SEDEX)}<br><small>${fr.prazos?.[k]?.SEDEX || ""} dias úteis</small></td></tr>`).join("")}
-            ${fr.retirada ? `<tr><td>Retirada em São José dos Campos</td><td colspan="2">Grátis, com horário combinado</td></tr>` : ""}
-          </tbody></table></div>
+          <p class="ref-note">Enviamos pelos Correios, saindo de São José dos Campos (SP). O frete é calculado na hora pelo seu CEP, com o preço real dos Correios (PAC, SEDEX ou Mini Envios, conforme o destino) para a quantidade de filmes do pedido. Não fazemos entrega nem retirada pessoal. Vários filmes vão no mesmo pacote, então o frete não se multiplica.${CONFIG.frete.gratisAcima ? ` Frete grátis em compras a partir de ${money(CONFIG.frete.gratisAcima)}.` : ""}</p>
+          <p class="ref-note" style="margin:0">Os filmes vão em envelope com plástico-bolha. Postamos ${esc(CONFIG.postagem)}; o prazo dos Correios conta a partir da postagem.</p>
         </section>
         <section class="panel"><h2>Estado dos discos</h2>
           <div class="grade">${GRADES.map(([g, d]) => `<div><b>${g}</b><span>${d}</span></div>`).join("")}</div>
@@ -831,7 +866,6 @@ function viewAbout() {
         <p>São principalmente clássicos, em DVD e Blu-ray, todos originais e bem conservados. Na página de cada filme estão as fotos do próprio exemplar, para você ver o estado do disco, da caixa e do encarte.</p>
         <h2>Como cuidamos dos pedidos</h2>
         <p>O atendimento é feito pela própria família, pelo WhatsApp ${esc(CONFIG.whatsappTexto)}. Os discos saem de São José dos Campos embalados com plástico bolha, e você recebe o código de rastreio dos Correios.</p>
-        <p>Se preferir, dá para retirar pessoalmente em São José dos Campos, com horário combinado.</p>
         <div class="hero-cta"><a class="btn" href="#filmes" data-preset="todos">Ver os filmes</a><a class="btn btn--ghost" href="#como-comprar">Como comprar</a></div>
       </section>
       <aside class="aside panel">
@@ -886,7 +920,7 @@ function viewPrivacy() {
         ${sec("finalidade", "3. Para que usamos e com qual base legal", `
           <p>A LGPD só permite usar dados pessoais com uma justificativa prevista em lei (a “base legal”, art. 7º). Estas são as nossas:</p>
           <div class="ref-wrap"><table class="ref"><thead><tr><th>Para quê</th><th>Dados</th><th>Base legal</th></tr></thead><tbody>
-            <tr><td>Calcular o frete, montar o pedido, gerar o Pix e combinar entrega ou retirada</td><td>Nome, WhatsApp, CEP, endereço e itens do pedido</td><td>Execução do contrato de compra e venda e dos passos anteriores a ele (art. 7º, V)</td></tr>
+            <tr><td>Calcular o frete, montar o pedido, gerar o Pix e combinar a entrega</td><td>Nome, WhatsApp, CEP, endereço e itens do pedido</td><td>Execução do contrato de compra e venda e dos passos anteriores a ele (art. 7º, V)</td></tr>
             <tr><td>Confirmar o pagamento e postar nos Correios</td><td>Comprovante, nome e endereço</td><td>Execução do contrato (art. 7º, V)</td></tr>
             <tr><td>Atender trocas, devoluções e eventuais reclamações</td><td>Registro do pedido e conversas</td><td>Exercício regular de direitos (art. 7º, VI)</td></tr>
             <tr><td>Manter o site no ar e protegido contra abusos</td><td>Dados técnicos de acesso</td><td>Legítimo interesse (art. 7º, IX)</td></tr>
@@ -904,7 +938,7 @@ function viewPrivacy() {
         ${sec("compartilhamento", "5. Com quem compartilhamos", `
           <p>Só compartilhamos o necessário para a compra acontecer:</p>
           <ul>
-            <li><b>Correios</b> (e o serviço de etiquetas usado para postar): nome, endereço e CEP, para a entrega.</li>
+            <li><b>Correios e Melhor Envio</b> (serviço que calcula o frete e emite a etiqueta): o CEP, para calcular o frete na hora; e, na postagem, nome e endereço, para a entrega.</li>
             <li><b>Bancos:</b> o Pix é processado pelo seu banco e pelo banco de quem recebe. Nós só vemos o valor, o nome e o comprovante.</li>
             <li><b>WhatsApp (Meta):</b> as conversas e o comprovante passam pelo aplicativo.</li>
             <li><b>ViaCEP:</b> recebe só o CEP digitado, para preencher o endereço automaticamente.</li>
@@ -1012,7 +1046,7 @@ function bind() {
     if (t.dataset.facet) { const s = st[t.dataset.facet]; t.checked ? s.add(t.value) : s.delete(t.value); st.limit = CONFIG.porPagina; return updateResults(); }
     if (t.id === "disp" || t.id === "ofertas") { st[t.id] = t.checked; st.limit = CONFIG.porPagina; return updateResults(); }
     if (t.id === "ordem") { st.ordem = t.value; return updateResults(); }
-    if (t.name === "envio") { co.envio = t.value; saveCo(); $("#addr").hidden = co.envio === "RETIRADA"; $("#err-envio").hidden = true; return renderCoSum(); }
+    if (t.name === "envio") { co.envio = t.value; saveCo(); $("#err-envio").hidden = true; return renderCoSum(); }
   });
   let qt;
   document.addEventListener("input", e => {
@@ -1025,7 +1059,7 @@ function bind() {
       t.removeAttribute("aria-invalid"); const er = $("#err-" + k); if (er) er.hidden = true;
       if (k === "cep") {
         if (!shipOptions(co.cep, cartFilms().length).some(o => o.tipo === co.envio)) co.envio = "";
-        renderShip(); renderCoSum(); if (digits(co.cep).length === 8) lookupCep();
+        renderShip(); renderCoSum(); if (digits(co.cep).length === 8) { lookupCep(); fetchShip(co.cep, cartFilms().length); }
       }
     }
   });
