@@ -630,7 +630,7 @@ function viewCart() {
 }
 
 /* ---------------- página: Checkout ---------------- */
-let co = Object.assign({ nome: "", whats: "", cep: "", rua: "", num: "", comp: "", bairro: "", cidade: "", uf: "", envio: "" }, store.get("ss-dados", {}));
+let co = Object.assign({ nome: "", whats: "", cep: "", rua: "", num: "", comp: "", bairro: "", cidade: "", uf: "", envio: "", cepEnd: "" }, store.get("ss-dados", {}));
 const saveCo = () => store.set("ss-dados", co);
 function viewCheckout() {
   setTitle("Finalizar compra");
@@ -699,14 +699,28 @@ function renderCoSum() {
     <a class="btn btn--ghost btn--wide" href="#sacola">Voltar à sacola</a>
     <p class="note">Seus dados vão só na mensagem do pedido pelo WhatsApp. O site não guarda nada em servidor.</p>`;
 }
+/* Endereço pelo CEP (ViaCEP). CEP novo = endereço anterior apagado e preenchido de novo,
+   para não sobrar rua, número ou cidade de outro CEP. */
+const ADDR = ["rua", "num", "comp", "bairro", "cidade", "uf"];
+function clearAddr() {
+  ADDR.forEach(k => { co[k] = ""; const el = $("#co-" + k); if (el) { el.value = ""; el.removeAttribute("aria-invalid"); } const er = $("#err-" + k); if (er) er.hidden = true; });
+}
 async function lookupCep() {
   const d = digits(co.cep); if (d.length !== 8) return;
+  if (co.cepEnd !== d) clearAddr();
+  co.cepEnd = d; saveCo();
+  const er = $("#err-cep"); if (er) er.hidden = true;
   try {
     const j = await (await fetch(`https://viacep.com.br/ws/${d}/json/`)).json();
-    if (j.erro) return;
-    for (const [k, v] of Object.entries({ rua: j.logradouro, bairro: j.bairro, cidade: j.localidade, uf: j.uf }))
-      if (v && !co[k]) { co[k] = v; const el = $("#co-" + k); if (el) el.value = v; }
+    if (digits(co.cep) !== d) return;                        // a pessoa já digitou outro CEP: ignora esta resposta
+    if (j.erro) { if (er) { er.textContent = "CEP não encontrado. Confira os números ou preencha o endereço."; er.hidden = false; } return; }
+    for (const [k, v] of Object.entries({ rua: j.logradouro, bairro: j.bairro, cidade: j.localidade, uf: j.uf })) {
+      co[k] = v || ""; const el = $("#co-" + k); if (el) { el.value = co[k]; el.removeAttribute("aria-invalid"); }
+      const ek = $("#err-" + k); if (ek && v) ek.hidden = true;
+    }
     saveCo();
+    const next = !co.rua ? "#co-rua" : "#co-num";               // CEP geral de cidade pequena não traz a rua
+    if (document.activeElement?.id === "co-cep") $(next)?.focus();
   } catch { /* sem consulta automática de CEP: a pessoa preenche o endereço */ }
 }
 function validateCheckout() {
